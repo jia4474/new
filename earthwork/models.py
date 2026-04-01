@@ -4,9 +4,21 @@ from datetime import datetime
 
 @dataclass
 class GridConfig:
-    rows: int          # 角点行数，≥ 2
-    cols: int          # 角点列数，≥ 2
-    grid_size: float   # 方格边长（米），0.1 ~ 1000
+    rows: int                # 角点行数，≥ 2
+    cols: int                # 角点列数，≥ 2
+    dx: list[float] = None   # 列方向各格宽度，长度 cols-1，单位米
+    dy: list[float] = None   # 行方向各格高度，长度 rows-1，单位米
+    grid_size: float = None  # 兼容旧接口：等间距时使用，优先级低于 dx/dy
+
+    def get_dx(self) -> list[float]:
+        if self.dx:
+            return self.dx
+        return [self.grid_size] * (self.cols - 1)
+
+    def get_dy(self) -> list[float]:
+        if self.dy:
+            return self.dy
+        return [self.grid_size] * (self.rows - 1)
 
 
 @dataclass

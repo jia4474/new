@@ -17,25 +17,44 @@ with st.sidebar:
     st.header("方格网参数")
     rows = st.number_input("角点行数", min_value=2, max_value=100, value=4)
     cols = st.number_input("角点列数", min_value=2, max_value=100, value=4)
-    grid_size = st.number_input("方格边长（米）", min_value=0.1, max_value=1000.0, value=10.0, step=0.1)
+
+    spacing_mode = st.radio("间距模式", ["等间距", "不规则间距"])
+    if spacing_mode == "等间距":
+        grid_size = st.number_input("方格边长（米）", min_value=0.1, max_value=1000.0, value=10.0, step=0.1)
+        dx_list = [float(grid_size)] * (int(cols) - 1)
+        dy_list = [float(grid_size)] * (int(rows) - 1)
+    else:
+        st.caption(f"请输入 {int(cols)-1} 个列间距和 {int(rows)-1} 个行间距，用逗号分隔")
+        dx_str = st.text_input("列间距（米）", value=",".join(["10.0"] * (int(cols) - 1)))
+        dy_str = st.text_input("行间距（米）", value=",".join(["10.0"] * (int(rows) - 1)))
+        try:
+            dx_list = [float(x.strip()) for x in dx_str.split(",")]
+            dy_list = [float(y.strip()) for y in dy_str.split(",")]
+        except ValueError:
+            dx_list, dy_list = [], []
+        grid_size = None
 
     st.divider()
     st.subheader("下载导入模板")
-    template_bytes = Importer().get_template_bytes(rows=int(rows), cols=int(cols))
+    template_bytes = Importer().get_template_bytes(
+        rows=int(rows), cols=int(cols),
+        dx=dx_list if spacing_mode == "不规则间距" else None,
+        dy=dy_list if spacing_mode == "不规则间距" else None,
+    )
     st.download_button(
         label="📥 下载 Excel 模板",
         data=template_bytes,
         file_name="import_template.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
-    st.caption("模板含两个 sheet：自然高程 / 设计高程，按方格网尺寸填写数值即可。")
+    st.caption("模板含两个 sheet：自然高程 / 设计高程。不规则间距时额外含【间距】sheet。")
 
 # ── 主区域：文件上传 ──────────────────────────────────────────────────────────
 uploaded = st.file_uploader("上传高程数据文件（Excel，含自然高程和设计高程两个 sheet）", type=["xlsx"])
 
 if uploaded:
     try:
-        config = GridConfig(rows=int(rows), cols=int(cols), grid_size=float(grid_size))
+        config = GridConfig(rows=int(rows), cols=int(cols), dx=dx_list, dy=dy_list)
     except ValidationError as e:
         st.error("参数错误：\n" + "\n".join(e.errors))
         st.stop()
@@ -96,8 +115,12 @@ if uploaded:
 
     # ── 各方格明细表 ──────────────────────────────────────────────────────────
     st.subheader("各方格明细")
+    dx = result.config.get_dx()
+    dy = result.config.get_dy()
     df_cells = pd.DataFrame([
         {"方格行": c.row, "方格列": c.col,
+         "宽度 dx (m)": dx[c.col],
+         "高度 dy (m)": dy[c.row],
          "挖方量 (m³)": f"{c.cut_volume:,.3f}",
          "填方量 (m³)": f"{c.fill_volume:,.3f}"}
         for c in result.cells
